@@ -1,0 +1,283 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Prehistoria</title>
+<meta name="claude:search" content="Prehistoria is a 3D dinosaur survival game. You pick a dinosaur, eat ferns to level up, and unlock a bite attack at Level 5 to fight other dinosaurs. It works with touch, mouse, keyboard or a VR headset.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{margin:0;height:100%;overflow:hidden;background:#24402c;color:#f6edd2;font:16px Georgia,serif}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top,0px));pointer-events:none;text-shadow:0 1px 3px #000}
+.bar{height:10px;background:#0007;border-radius:5px;margin:4px 0;max-width:320px}.bar i{display:block;height:100%;border-radius:5px}
+#bite{position:fixed;right:20px;bottom:calc(30px + env(safe-area-inset-bottom,0px));width:90px;height:90px;border-radius:50%;border:3px solid #f6edd2;background:#a3391f;color:#fff;font:bold 18px Georgia,serif;touch-action:none}
+#bite:disabled{background:#555a;font-size:14px}
+#vr{z-index:2}#menu{position:fixed;inset:0;overflow:auto;background:#1b3022f2;text-align:center;padding:calc(20px + env(safe-area-inset-top,0px)) 16px 110px}
+h1{font-size:44px;margin:8px 0;color:#f2b84b}
+#menu button{display:block;width:100%;max-width:340px;margin:8px auto;padding:12px;border:2px solid #f2b84b;border-radius:10px;background:#2f4d37;color:#f6edd2;font:18px Georgia,serif}
+small{display:block;opacity:.8}
+#vr{position:fixed;left:16px;bottom:calc(30px + env(safe-area-inset-bottom,0px));padding:12px;border-radius:10px;border:2px solid #f2b84b;background:#2f4d37;color:#fff;font:16px Georgia,serif}
+#rb{position:fixed;right:34px;bottom:calc(135px + env(safe-area-inset-bottom,0px));width:64px;height:64px;border-radius:50%;border:2px solid #f6edd2;background:#8a6a1f;color:#fff}#back{position:fixed;right:12px;top:calc(56px + env(safe-area-inset-top,0px));padding:8px 12px}#menu{z-index:3}#menu button:disabled{opacity:.5;border-style:dashed}
+#sel{position:fixed;inset:0;z-index:5;overflow:auto;background:#1b3022;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 120px}#sel p{margin:8px 0 2px}#menu #sel button{padding:9px;margin:5px auto}#menu #sel button.on{background:#f2b84b;color:#1b3022}
+</style></head><body>
+
+<div id="hud"><div id="info"></div><div class="bar"><i id="hp" style="background:#e0533d"></i></div><div class="bar"><i id="xp" style="background:#f2b84b"></i></div><div id="msg"></div></div>
+<button id="bite"></button>
+<div id="menu"><h1>Prehistoria</h1><p id="intro">Eat ferns to grow. Flee bigger dinosaurs until Level 5, when you learn to fight. Drag up to walk, sideways to turn. In VR: left stick moves, controllers move your arms, trigger lunges your head, grip roars.</p><div id="pick"></div><h2>Fusion lab</h2><div id="lab2"></div><button id="zip">Download all dinosaurs ingame as zip</button></div>
+<button id="back">Menu</button><button id="rb">Roar</button>
+<button id="vr">Enter VR</button>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/GLTFExporter.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const DINOS=[
+{n:'Raptor',d:'Very fast, fragile',c:'#d98a3d',sp:190,hp:70,at:16,s:14},
+{n:'T. rex',d:'Hardest bite',c:'#8f4a32',sp:135,hp:120,at:32,s:22},
+{n:'Triceratops',d:'Tough, with horns',c:'#7d8f4e',sp:125,hp:160,at:22,s:22,horn:1},
+{n:'Stegosaurus',d:'Armoured plates',c:'#4e8a80',sp:120,hp:150,at:20,s:21,plate:1},
+{n:'Brachiosaurus',d:'Huge and slow',c:'#7a7fa8',sp:100,hp:210,at:18,s:27,neck:1},
+{n:'Ankylosaurus',d:'Armoured, club tail',c:'#a08a55',sp:105,hp:200,at:21,s:21,plate:1,club:1},
+{n:'Carnotaurus',d:'Fast horned hunter',c:'#b5533c',sp:165,hp:105,at:25,s:19,horn:1},
+{n:'Parasaurolophus',d:'Quick, with a crest',c:'#5d9c59',sp:155,hp:125,at:14,s:21,crest:1},
+{n:'Dilophosaurus',d:'Light and nimble',c:'#c2a83e',sp:175,hp:85,at:20,s:16,crest:1},
+{n:'Titanosaur',d:'The biggest of all',c:'#8b8f6a',sp:90,hp:320,at:24,s:34,neck:1,quad:1,reach:[2.9,4.4]},
+{n:'Diplodocid',d:'Long neck, whip tail',c:'#9a8567',sp:110,hp:220,at:19,s:28,neck:1,quad:1,reach:[3.7,3.1],whip:1},
+{n:'Giant hunter',d:'Big meat-eater',c:'#7d5a46',sp:145,hp:140,at:30,s:23,meat:1},
+{n:'Spinosaurid',d:'Long-snouted fish hunter',c:'#5f7f6c',sp:150,hp:125,at:24,s:21,meat:1,snout:1},
+{n:'Therizinosaurus',d:'Enormous claws',c:'#8a6f8f',sp:120,hp:170,at:30,s:24,claws:1},
+{n:'Spinosaurus',d:'Sail-backed giant',c:'#3f7fa6',sp:150,hp:190,at:38,s:25,sail:1,from:['T. rex','Raptor']},
+{n:'Razorhorn',d:'Charging hybrid',c:'#7b4fb0',sp:175,hp:180,at:36,s:21,horn:1,club:1,from:['Raptor','Triceratops']},
+{n:'Duskrunner',d:'Fastest hybrid',c:'#1f9e9a',sp:215,hp:170,at:42,s:19,sail:1,crest:1,from:['Razorhorn','Raptor']},
+{n:'Gemtyrant',d:'Crystal-backed titan',c:'#c23b8e',sp:185,hp:300,at:55,s:28,gem:1,horn:1,from:['Duskrunner','Razorhorn']}];
+const BASE=14;
+const SP={'Titanosaur':[['Argentinosaurus huinculensis',1.08],['Patagotitan mayorum',1.02],['Dreadnoughtus schrani',.92]],'Diplodocid':[['Diplodocus carnegii',1],['Apatosaurus ajax',.98]],
+'Giant hunter':[['Allosaurus fragilis',.85],['Giganotosaurus carolinii',1.15],['Carcharodontosaurus saharicus',1.12]],'Spinosaurid':[['Baryonyx walkeri',.92],['Suchomimus tenerensis',1.08]],'Therizinosaurus':[['Therizinosaurus cheloniformis',1]],'Raptor':[['Velociraptor mongoliensis',.85],['Deinonychus antirrhopus',1.05],['Utahraptor ostrommaysi',1.35]],'T. rex':[['Tyrannosaurus rex',1],['Tyrannosaurus mcraeensis',1.02]],
+'Triceratops':[['Triceratops horridus',1],['Triceratops prorsus',.95]],'Stegosaurus':[['Stegosaurus stenops',.95],['Stegosaurus ungulatus',1.08]],'Brachiosaurus':[['Brachiosaurus altithorax',1],['Giraffatitan brancai (close relative)',.96]],
+'Ankylosaurus':[['Ankylosaurus magniventris',1]],'Carnotaurus':[['Carnotaurus sastrei',1]],'Parasaurolophus':[['Parasaurolophus walkeri',1],['Parasaurolophus tubicen',1.08],['Parasaurolophus cyrtocristatus',.9]],
+'Dilophosaurus':[['Dilophosaurus wetherilli',1]],'Spinosaurus':[['Spinosaurus aegyptiacus',1],['Spinosaurus mirabilis',.88]]};
+const SKINS=[['Natural'],['Forest','#4f7a3a'],['Desert','#c9a064'],['Snow','#dfe6ea'],['Midnight','#3a3f5c'],['Ember','#b0412a']];
+const variant=(t,i,k)=>{const sp=(SP[t.n]||[[t.n,1]])[i];return{...t,kind:sp[0],s:t.s*sp[1],c:SKINS[k][1]||t.c}};let best={};try{best=JSON.parse(localStorage.getItem('prehistoria'))||{}}catch(e){}
+const W=2400,R=Math.random,REN=new THREE.WebGLRenderer({antialias:true}),cv=REN.domElement;
+document.body.prepend(cv);REN.xr.enabled=true;
+let me,foes=[],ferns=[],run=false,drag=null,keys={},last=0,note=0;
+const spot=()=>({x:R()*W,y:R()*W});
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function foe(){const base=DINOS[R()*BASE|0],t=variant(base,R()*(SP[base.n]||[1]).length|0,0),lv=Math.max(1,me.lv+(R()*4|0)-2);let p;do p=spot();while(dist(p,me)<500);
+ return{...p,t,lv,a:R()*6.3,hp:30+lv*14,max:30+lv*14,cool:0}}
+function say(s){msg.textContent=s;note=3}
+function start(t){me={t,x:W/2,y:W/2,a:0,lv:1,xp:0,hp:t.hp,cool:0,snap:0};foes=[];clearModels();for(let i=0;i<9;i++)foes.push(foe());ferns=Array.from({length:110},spot);keys={};drag=null;run=true;menu.style.display='none';say('Find ferns to eat.');roar(me,.7);hud()}
+const maxHp=()=>me.t.hp+(me.lv-1)*15;
+const size=(t,lv)=>t.s*(1+Math.min(lv-1,12)*.07);
+function gain(n){me.xp+=n;while(me.xp>=me.lv*30){me.xp-=me.lv*30;me.lv++;me.hp=maxHp();if(me.lv>=5){best[me.t.n]=1;try{localStorage.setItem('prehistoria',JSON.stringify(best))}catch(e){}}roar(me,.8);say(me.lv===5?'Level 5! Combat unlocked. Tap Bite.':'Level '+me.lv+'! You grew.')}hud()}
+let AC=null;
+const audio=()=>{try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume()}catch(e){}};
+addEventListener('pointerdown',audio);addEventListener('keydown',audio);
+function tone(type,f0,f1,len,vol,cut){if(!AC)return;const t=AC.currentTime,o=AC.createOscillator(),f=AC.createBiquadFilter(),v=AC.createGain();
+ o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+len);f.type='lowpass';f.frequency.value=cut;
+ v.gain.setValueAtTime(.001,t);v.gain.exponentialRampToValueAtTime(vol,t+len*.15);v.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(f);f.connect(v);v.connect(AC.destination);o.start(t);o.stop(t+len)}
+function hiss(len,vol,cut){if(!AC)return;const n=AC.sampleRate*len|0,b=AC.createBuffer(1,n,AC.sampleRate),d=b.getChannelData(0);
+ for(let i=0;i<n;i++)d[i]=(R()*2-1)*Math.sin(Math.PI*i/n)*(.6+.4*Math.sin(i/AC.sampleRate*190));
+ const s=AC.createBufferSource(),f=AC.createBiquadFilter(),v=AC.createGain();s.buffer=b;f.type='lowpass';f.frequency.value=cut;v.gain.value=vol;s.connect(f);f.connect(v);v.connect(AC.destination);s.start()}
+function roar(o,vol){o.roar=performance.now()+900;const p=22/o.t.s;tone('sawtooth',190*p,55*p,1.1,.3*vol,900*p);tone('square',97*p,41*p,1,.18*vol,500);hiss(1,.5*vol,1100*p)}
+let roarAt=0;
+function myRoar(){if(!run||performance.now()<roarAt)return;audio();roarAt=performance.now()+1500;roar(me,1);
+ for(const f of foes)if(f.lv<me.lv&&dist(f,me)<350)f.a=Math.atan2(f.y-me.y,f.x-me.x)}
+function hud(){info.textContent=me.t.kind+', Level '+me.lv;hp.style.width=Math.max(0,me.hp/maxHp()*100)+'%';xp.style.width=me.xp/(me.lv*30)*100+'%';bite.disabled=me.lv<5;bite.textContent=me.lv<5?'Level 5':'Bite'}
+function attack(){if(!run||me.lv<5||me.cool>0)return;me.cool=.5;me.snap=.2;hiss(.18,.6,2500);tone('square',180,50,.15,.2,800);
+ for(let i=foes.length-1;i>=0;i--){const f=foes[i],s=size(me.t,me.lv);if(dist(f,me)>s*2+size(f.t,f.lv))continue;
+  if(Math.cos(Math.atan2(f.y-me.y,f.x-me.x)-me.a)<.2)continue;
+  f.hp-=me.t.at+(me.lv-5)*4;burst(f.x,f.y,1.6,'#c4303a',8);const facing=f.a;move(f,Math.atan2(f.y-me.y,f.x-me.x),120,.15);f.a=facing;if(f.hp<=0){const body=models.get(f);if(body){models.delete(f);corpses.push({m:body,t:0})}foes.splice(i,1);say('You beat a Level '+f.lv+' '+f.t.n+'.');gain(20+f.lv*10);foes.push(foe())}}}
+function move(o,a,v,dt){o.a=a;o.x=Math.max(20,Math.min(W-20,o.x+Math.cos(a)*v*dt));o.y=Math.max(20,Math.min(W-20,o.y+Math.sin(a)*v*dt))}
+function update(dt){
+ let turn=(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0),go=(keys.ArrowUp||keys.w?1:0)-(keys.ArrowDown||keys.s?1:0);
+ if(drag){turn=Math.max(-1,Math.min(1,(drag.x-drag.sx)/60));go=Math.max(-1,Math.min(1,(drag.sy-drag.y)/60))}
+ if(REN.xr.isPresenting){cam.getWorldDirection(V);const head=Math.atan2(V.z,V.x);me.a=head;
+  let pull=0;for(const src of REN.xr.getSession().inputSources){const p=src.gamepad;if(!p)continue;if(p.buttons[0])pull=Math.max(pull,p.buttons[0].value);if((p.buttons[4]&&p.buttons[4].pressed)||(p.buttons[1]&&p.buttons[1].pressed))myRoar();
+   const x=p.axes[2]||0,y=p.axes[3]||0;
+   if(src.handedness==='left'&&Math.hypot(x,y)>.2){move(me,head+Math.atan2(x,-y),me.t.sp*Math.min(1,Math.hypot(x,y)),dt);me.a=head}
+   if(src.handedness==='right'){if(Math.abs(x)>.7&&!snapped){rig.rotation.y-=Math.sign(x)*Math.PI/6;snapped=true}else if(Math.abs(x)<.3)snapped=false}}
+ trig=pull;if(pull>.7&&!held){held=true;attack()}else if(pull<.3)held=false}
+ else{me.a+=turn*2.6*dt;if(go)move(me,me.a,me.t.sp*go,dt)}
+ me.cool-=dt;me.snap-=dt;if(note>0&&(note-=dt)<=0)msg.textContent='';
+ me.hp=Math.min(maxHp(),me.hp+dt*2);
+ for(const p of ferns)if(dist(p,me)<size(me.t,me.lv)+10){burst(p.x,p.y,.6,'#b7e06a',8);Object.assign(p,spot());me.hp=Math.min(maxHp(),me.hp+5);hiss(.12,.25,3500);gain(10)}
+ for(const f of foes){const d=dist(f,me),hunt=d<260&&f.lv>=me.lv,flee=d<200&&f.lv<me.lv;
+  let a=f.a;if(hunt&&R()<dt*.15)roar(f,Math.max(.1,1-d/300)*.6);
+  if(hunt)a=Math.atan2(me.y-f.y,me.x-f.x);else if(flee)a=Math.atan2(f.y-me.y,f.x-me.x);else if(R()<dt*.6)a=R()*6.3;
+  if(f.x<30||f.x>W-30||f.y<30||f.y>W-30)a=Math.atan2(W/2-f.y,W/2-f.x);
+  move(f,a,f.t.sp*(hunt?.65:.4),dt);f.cool-=dt;
+  if(d<size(f.t,f.lv)+size(me.t,me.lv)&&f.cool<=0){f.cool=1.2;me.hp-=5+f.lv*2;roar(f,.5);tone('sine',120,40,.2,.4,300)}}
+ hud();
+ if(me.hp<=0){run=false;intro.textContent='You reached Level '+me.lv+'. Pick a dinosaur to try again.';menu.style.display='block';if(REN.xr.isPresenting){const t=me.t;start(t);say('You were beaten. Back to Level 1.')}}}
+const K=.1,V=new THREE.Vector3(),S=new THREE.Scene();S.background=new THREE.Color(0x9fd0d8);S.fog=new THREE.Fog(0xbfe0e0,45,230);
+const cam=new THREE.PerspectiveCamera(65,1,.1,300),rig=new THREE.Group();rig.add(cam);S.add(rig,new THREE.HemisphereLight(0xfff4d8,0x35502e,1.1));
+const mats={},mat=c=>{if(mats[c])return mats[c];const v=document.createElement('canvas');v.width=v.height=16;const x=v.getContext('2d');x.fillStyle=c;x.fillRect(0,0,16,16);
+ for(let i=0;i<70;i++){x.fillStyle=i%2?'rgba(255,255,255,.16)':'rgba(0,0,0,.16)';x.fillRect(R()*16|0,R()*16|0,1+(i%3?0:1),1)}
+ const tx=new THREE.CanvasTexture(v);tx.magFilter=THREE.NearestFilter;return mats[c]=new THREE.MeshLambertMaterial({map:tx})};
+const shade=(c,k)=>'#'+[1,3,5].map(i=>Math.min(255,parseInt(c.slice(i,i+2),16)*k|0).toString(16).padStart(2,'0')).join('');
+const ball=new THREE.BoxGeometry(1.7,1.7,1.7),cone=new THREE.CylinderGeometry(.25,1,1,4),cube=new THREE.BoxGeometry(1,1,1);
+function part(p,geo,c,x,y,z,sx,sy,sz){const m=new THREE.Mesh(geo,mat(c));m.position.set(x,y,z);m.scale.set(sx,sy,sz);p.add(m);return m}
+const ground=part(S,new THREE.PlaneGeometry(W*K,W*K),'#5b874a',W*K/2,0,W*K/2,1,1,1);ground.rotation.x=-Math.PI/2;
+for(let i=0;i<140;i++){const x=R()*W*K,z=R()*W*K,h=2+R()*3|0;part(S,cube,'#6b4a2e',x,(h+1)/2,z,.6,h+1,.6);part(S,cube,'#2f5d3a',x,h+1.5,z,3,1.2,3);part(S,cube,'#3d7046',x,h+2.6,z,1.8,1,1.8)}
+for(let i=0;i<90;i++){const d=.5+R()*1.5;part(S,cube,'#8d8a80',R()*W*K,d/3,R()*W*K,d,d*.7,d)}
+for(let i=0;i<14;i++)part(S,cube,'#4aa3c7',R()*W*K,.02+i*.001,R()*W*K,5+R()*9,.04,5+R()*9);
+for(let i=0;i<30;i++)part(S,cube,'#ffffff',R()*W*K,22+R()*8,R()*W*K,5+R()*6,1,3+R()*4);
+function bake(g){const by=new Map();for(const m of[...g.children]){if(m.isGroup){bake(m);continue}if(!m.isMesh)continue;m.updateMatrix();const q=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();q.applyMatrix4(m.matrix);(by.get(m.material)||by.set(m.material,[]).get(m.material)).push(q);g.remove(m)}
+ for(const[mt,list]of by){const out=new THREE.BufferGeometry();for(const k of['position','normal','uv']){const a=[];for(const q of list)for(const v of q.attributes[k].array)a.push(v);out.setAttribute(k,new THREE.Float32BufferAttribute(a,k==='uv'?2:3))}g.add(new THREE.Mesh(out,mt))}}
+const sky=new THREE.SphereGeometry(200,16,12),cols=[],hi=new THREE.Color('#3f86d0'),lo=new THREE.Color('#cfe9e4');
+for(let i=0;i<sky.attributes.position.count;i++){const c=lo.clone().lerp(hi,Math.max(0,sky.attributes.position.getY(i)/120));cols.push(c.r,c.g,c.b)}
+sky.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));const dome=new THREE.Mesh(sky,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,fog:false}));S.add(dome);
+const sun=new THREE.DirectionalLight(0xffe2a8,.55);sun.position.set(1,2,.6);S.add(sun);
+ground.material=ground.material.clone();ground.material.map=ground.material.map.clone();ground.material.map.wrapS=ground.material.map.wrapT=THREE.RepeatWrapping;ground.material.map.repeat.set(80,80);ground.material.map.needsUpdate=true;
+const grass=new THREE.InstancedMesh(cone,mat('#79a843'),2500),dm=new THREE.Object3D();
+for(let i=0;i<2500;i++){dm.position.set(R()*W*K,.25,R()*W*K);dm.scale.set(.12,.4+R()*.6,.12);dm.rotation.set(R()*.4-.2,R()*6,R()*.4-.2);dm.updateMatrix();grass.setMatrixAt(i,dm.matrix)}S.add(grass);
+const hills=new THREE.Group();for(let i=0;i<28;i++){const a=i/28*6.28,x=W*K/2+Math.cos(a)*150,z=W*K/2+Math.sin(a)*150,h=14+R()*22;for(let j=0;j<4;j++)part(hills,cube,j===3&&i%4===0?'#e8f0f2':'#5f7f78',x,h*j/4,z,36-j*8,h/4,36-j*8)}S.add(hills);bake(hills);
+const bits=[],bitG=new THREE.BoxGeometry(.25,.25,.25);
+function burst(x,z,y,col,n){for(let i=0;i<n;i++){const m=new THREE.Mesh(bitG,mat(col));m.position.set(x*K,y,z*K);S.add(m);bits.push({m,t:.8,v:new THREE.Vector3(R()*6-3,R()*6+1,R()*6-3)})}}
+function effects(dt){for(let i=bits.length-1;i>=0;i--){const p=bits[i];p.v.y-=14*dt;p.m.position.addScaledVector(p.v,dt);if((p.t-=dt)<=0){S.remove(p.m);bits.splice(i,1)}}
+ for(let i=corpses.length-1;i>=0;i--){const x=corpses[i];x.t+=dt;x.m.rotation.x=Math.min(1.5,x.t*x.t*5);x.m.jaw.rotation.z=-.5;if(x.t>2)x.m.position.y-=dt;if(x.t>3.5){S.remove(x.m);x.m.traverse(n=>{if(n.isMesh)n.geometry.dispose()});corpses.splice(i,1)}}}
+function model(t){const o=new THREE.Group(),c=t.c,n=t.n;o.legs=[];o.tail=[];o.arms=[];
+ const kd=t.kind||n,quad=t.quad||/Tricera|Stego|Brachio|Ankylo|Razor|Gemty/.test(n),meat=t.meat||/Raptor|rex|Carno|Dilo|Spino|Dusk|Gemty/.test(n);
+ const dk=shade(c,.55),md=shade(c,.8),lt=shade(c,1.25),belly=shade(c,1.5),bone='#efe6c8';
+ const grp=(p,x,y,z=0)=>{const g=new THREE.Group();g.position.set(x,y,z);p.add(g);return g};
+ const box=(p,col,x,y,z,sx,sy,sz,rz=0)=>{const m=part(p,cube,col,x,y,z,sx,sy,sz);m.rotation.z=rz;return m};
+ const spike=(p,col,x,y,z,r,h,rz=0)=>{part(p,cone,col,x,y,z,r,h,r).rotation.z=rz};
+ const limb=(p,x,y,w,k=1)=>{box(p,c,x,y,0,w,.5*k,w);box(p,lt,x+w*.2,y,0,w*.7,.4*k,w*1.05)};
+ const b=o.body=grp(o,0,0);
+ box(b,c,0,1.72,0,1.7,1.2,1.05);box(b,c,.6,1.8,0,.95,1.3,1.14,.2);box(b,md,-.7,1.72,0,.85,1.05,1.12,-.15);box(b,c,0,1.75,0,1.4,1.35,.85);
+ for(let i=0;i<9;i++){const x=1-i*.24;box(b,belly,x,1.13+Math.abs(i-4)*.035,0,.2,.2,.86-Math.abs(i-4)*.04);spike(b,dk,x,2.45-Math.abs(i-3)*.035,0,.11,.28,.35)}
+ for(let i=0;i<34;i++)for(const s of[-1,1])box(b,[dk,md,lt,c][(i*3+(s>0?1:0))%4],-1+(i%9)*.23,1.4+(i/9|0)*.23+(i%2)*.06,s*.575,.19,.14,.07,.25);
+ for(let i=0;i<5;i++)for(const s of[-1,1])box(b,dk,.75-i*.36,2.05,s*.6,.12,.65-i*.05,.05,-.3);
+ let prev=grp(b,-.95,1.8);const L=t.whip?16:10;for(let i=0;i<L;i++){const w=.9-i*.78/L,y=i?(quad?-.07:.015):0,g=i?grp(prev,-.3,y):prev;o.tail.push(g);
+  box(g,i%3===2?dk:c,-.17,0,0,.42,w,w*.85);box(g,belly,-.17,-w*.38,0,.36,w*.3,w*.87);box(g,dk,-.17,w*.45,0,.34,w*.2,w*.4);spike(g,dk,-.17,w*.62,0,w*.12,w*.35,.4);prev=g}
+ if(t.club){box(prev,dk,-.5,0,0,.6,.5,.7,.4);box(prev,md,-.5,0,0,.45,.65,.55,-.4);for(const s of[-1,1])spike(prev,bone,-.55,0,s*.45,.12,.4,s)}
+ let hx=1.95,hy=2.65;if(t.reach)[hx,hy]=t.reach;else if(t.neck){hx=2.5;hy=4.5}else if(quad){hx=2.05;hy=2}
+ const neck=o.neck=grp(b,.95,1.95),dx=hx-.95,dy=hy-1.95,k=t.neck?11:4,a=Math.atan2(dy,dx),len=Math.hypot(dx,dy)/k*1.5;
+ for(let i=0;i<k;i++){const f=(i+.3)/k,w=.82-f*.34,x=dx*f,y=dy*f;box(neck,i%4===3?md:c,x,y,0,len,w,w*.85,a);box(neck,belly,x+w*.18,y-w*.3,0,len*.8,w*.4,w*.9,a);spike(neck,dk,x-w*.35,y+w*.4,0,.08,.24,a)}
+ const h=t.neck?.7:n==='T. rex'?1.25:1,head=o.head=grp(neck,dx,dy);
+ box(head,c,.15*h,.1*h,0,.75*h,.62*h,.68*h);box(head,c,.72*h,.1*h,0,.62*h,.36*h,.46*h);box(head,md,.72*h,.3*h,0,.55*h,.1*h,.3*h);box(head,lt,1.02*h,.08*h,0,.16*h,.3*h,.4*h);
+ const jaw=o.jaw=grp(head,.1*h,-.17*h);box(jaw,c,.45*h,-.14*h,0,.95*h,.14*h,.44*h);box(jaw,belly,.35*h,-.21*h,0,.65*h,.08*h,.38*h);box(jaw,'#c4525f',.45*h,-.05*h,0,.7*h,.05,.24*h);
+ for(const s of[-1,1]){box(head,dk,.28*h,.4*h,s*.3*h,.42*h,.13,.16,-.15);box(head,'#ffcc22',.34*h,.23*h,s*.35*h,.16,.14,.04);box(head,'#111111',.37*h,.23*h,s*.375*h,.045,.13,.02);box(head,'#ffffff',.35*h,.27*h,s*.385*h,.035,.035,.01);
+  box(head,md,.2*h,-.08*h,s*.36*h,.4*h,.3*h,.07);box(head,'#1c1412',.98*h,.2*h,s*.16*h,.09,.06,.07);
+  if(meat)for(let i=0;i<6;i++){spike(head,bone,(.45+i*.11)*h,-.13*h,s*.2*h,.032,.14+(i%2)*.05,Math.PI);spike(jaw,bone,(.4+i*.11)*h,-.02*h,s*.18*h,.028,.11)}}
+ if(!meat)box(head,dk,1.14*h,0,0,.18,.28,.32,-.35);
+ if(n==='Triceratops'){const pr=kd.includes('prorsus');box(head,md,-.2,.52,0,.14,1,1.35,.45);box(head,dk,-.14,.54,0,.08,.65,.95,.45);for(let i=-4;i<5;i++)box(head,bone,-.43-Math.abs(i)*.01,1.02-Math.abs(i)*.09,i*.165,.12,.13,.13,.7);
+  for(const s of[-.24,.24]){box(head,bone,.4,.62,s,.15,.55,.14,pr?-.45:-.8);spike(head,bone,pr?.66:.82,pr?1.04:.93,s,.08,.55,pr?-.6:-1.1)}spike(head,bone,1,pr?.46:.36,0,.1,pr?.45:.25,-.3)}
+ else if(n==='Carnotaurus'){for(const s of[-1,1])part(head,cone,bone,.22,.52,s*.42,.16,.48,.16).rotation.x=s*.8}
+ else if(t.horn){box(head,md,-.18,.5,0,.16,.9,1.2,.3);for(const s of[-.27,.27]){box(head,bone,.45,.55,s,.17,.5,.16,-.6);spike(head,bone,.72,.87,s,.09,.45,-1)}}
+ if(n==='Parasaurolophus'){const [N,len,a0,turn,w]=kd.includes('cyrto')?[8,.14,2.35,.27,.19]:kd.includes('tubicen')?[13,.17,2.55,.09,.21]:[11,.17,2.6,.07,.18];
+  let x=.3,y=.4,q=a0;for(let i=0;i<N;i++){const nx=x+Math.cos(q)*len,ny=y+Math.sin(q)*len;box(head,i%4<2?'#c9452f':'#e0663a',(x+nx)/2,(y+ny)/2,0,len*1.4,w,w*.8,q);x=nx;y=ny;q+=turn}}
+ else if(n==='Dilophosaurus'){for(const s of[-.16,.16])for(let i=0;i<7;i++){const v=.12+Math.sin((i+.5)/7*3.14)*.3;box(head,i%2?'#d9622b':'#f08a3c',.05+i*.11,.38+v/2,s,.13,v,.045)}}
+ else if(kd.includes('mirabilis')){let x=.55,y=.3;for(let i=0;i<7;i++){box(head,i%2?'#d9622b':'#8a3a24',x,y,0,.3-i*.033,.2,.09,.35);x-=.02+i*.022;y+=.15}}
+ else if(n==='Spinosaurus'){box(head,'#c94f28',.4,.4,0,.35,.15,.08)}
+ else if(t.crest){for(let i=0;i<5;i++)box(head,'#e0533d',.25-i*.17,.48*h+i*.08,0,.22,.3,.12,-.5)}
+ if(n==='Spinosaurus'||t.snout)head.scale.set(1.55,.75,.72);
+ if(kd.includes('Suchomimus'))for(let i=0;i<8;i++)box(b,dk,.3-i*.2,2.55,0,.18,.3+Math.sin(i/7*3.14)*.25,.12);
+ if(kd.includes('Allosaurus'))for(const s of[-.22,.22])spike(head,dk,.3,.55,s,.12,.3,-.3);
+ if(n==='Raptor'){for(let i=0;i<5;i++)box(head,i%2?dk:lt,.05-i*.12,.45+i*.02,0,.3,.07,.1,2.6);for(const s of[-1,1])for(let i=0;i<5;i++)box(prev,i%2?dk:lt,-.2-i*.08,0,s*(.08+i*.04),.45,.04,.1).rotation.y=s*.5}
+ if(n==='Stegosaurus')for(const s of[-1,1])for(const x of[0,-.3])part(prev,cone,bone,x,.25,s*.22,.07,.7,.07).rotation.set(s*.8,0,.5);
+ if(t.plate&&!t.club)for(let i=0;i<8;i++){const s=i%2?.17:-.17,v=.6-Math.abs(i-3)*.06;box(b,'#e8a04a',1-i*.33,2.55,s,v*.7,v*.7,.08,.78);box(b,'#c4642a',1-i*.33,2.5,s,v*.5,v*.5,.1,.78)}
+ if(t.plate&&t.club)for(let i=0;i<20;i++){box(b,dk,-.95+(i%5)*.45,2.36,(i/5|0)*.32-.48,.34,.16,.26);spike(b,bone,-.95+(i%5)*.45,2.55,(i/5|0)*.32-.48,.12,.26)}
+ if(t.sail){const H=kd.includes('aegyptiacus')?[.5,.9,1.2,1.4,1.2,.95,.9,1.05,1.3,1.4,1.15,.8,.45]:[.4,.65,.85,1,1.12,1.2,1.22,1.18,1.08,.95,.78,.6,.4];H.forEach((v,i)=>{box(b,i%2?'#f08a3c':'#c94f28',.95-i*.16,2.35+v/2,0,.17,v,.1);spike(b,bone,.95-i*.16,2.4+v,0,.04,.2)})}
+ if(t.gem)for(let i=0;i<11;i++)box(b,i%2?'#8ff5ff':'#d5fbff',.95-i*.24,2.6-(i%2)*.1,(i%3-1)*.3,.2,.85-(i%3)*.18,.2,.4).rotation.y=.8;
+ for(const x of quad?[.65,-.65]:[-.35])for(const s of[-1,1]){const l=grp(o,x,1.5,s*(quad?.6:.68));o.legs.push(l);
+  box(l,c,0,-.22,0,.66,.75,.46,.3);box(l,lt,.08,-.2,s*.1,.45,.5,.36,.3);const knee=l.knee=grp(l,.12,-.6);limb(knee,-.12,-.3,.32,1.1);box(knee,md,-.08,-.62,0,.26,.3,.28,.4);
+  box(knee,dk,.02,-.79,0,.56,.2,.44);for(const d of[-.15,0,.15]){box(knee,dk,.34,-.82,d,.2,.13,.11);spike(knee,bone,.5,-.83,d,.05,.17,-1.8)}}
+ if(!quad)for(const s of[-1,1]){const g=grp(b,1.05,1.6,s*.64);o.arms.push(g);box(g,c,.05,-.22,0,.22,.55,.2,.45);const e=grp(g,.18,-.43);box(e,md,.22,0,0,.48,.15,.16,.15);for(const d of n==='T. rex'?[-.05,.05]:[-.07,0,.07])spike(e,bone,t.claws?.8:.52,0,d,t.claws?.07:t.snout&&d<0?.07:.035,t.claws?.9:t.snout&&d<0?.45:.19,-1.7);
+  if(n==='T. rex')g.scale.setScalar(.65);if(n==='Carnotaurus')g.scale.setScalar(.45);if(n==='Raptor')for(let i=0;i<5;i++)box(e,i%2?dk:lt,.05+i*.09,-.14,s*.04,.09,.3,.04,.5)}
+ bake(o);S.add(o);return o}
+const models=new Map(),bushes=[],corpses=[];
+function clearModels(){models.forEach(m=>S.remove(m));models.clear();corpses.forEach(x=>S.remove(x.m));corpses.length=0}
+function place(o,lv,dt){let m=models.get(o);if(!m){m=model(o.t);m.ph=R()*6;m.spd=0;models.set(o,m);
+  if(o!==me){const c=document.createElement('canvas');c.width=256;c.height=48;const x=c.getContext('2d');x.font='bold 26px Georgia';x.textAlign='center';x.fillStyle='#fff';x.strokeStyle='#000';x.lineWidth=4;x.strokeText('Lv '+o.lv+' '+o.t.n,128,32);x.fillText('Lv '+o.lv+' '+o.t.n,128,32);
+   const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c)}));sp.position.y=o.t.neck?5.9:4;sp.scale.set(3,.56,1);m.add(sp)}
+  m.position.set(o.x*K,0,o.y*K)}
+ const now=performance.now()/1000,moved=Math.hypot(o.x*K-m.position.x,o.y*K-m.position.z),sc=size(o.t,lv)*K*.6;
+ m.spd+=(Math.min(1,moved/dt/8)-m.spd)*Math.min(1,dt*8);m.ph+=moved/sc*2.2;const w=m.spd,p=m.ph;
+ m.position.set(o.x*K,0,o.y*K);m.rotation.y=-o.a;m.scale.setScalar(sc);
+ m.legs.forEach((l,i)=>{const q=p+(i===1||i===2?Math.PI:0);l.rotation.z=Math.sin(q)*.6*w;l.knee.rotation.z=-Math.max(0,Math.cos(q))*.9*w;l.position.y=1.5+Math.max(0,Math.cos(q))*.12*w});
+ const roaring=o.roar>now*1000,bite=o===me?Math.max(0,me.snap/.2):o.cool>.9?1:0;
+ m.body.position.y=Math.abs(Math.sin(p))*.13*w+Math.sin(now*2)*.025;m.body.rotation.z=-.06*w+(roaring?.1:0);
+ m.neck.rotation.z=(roaring?.35:0)-bite*.45+Math.sin(p*2)*.05*w+Math.sin(now*.7+m.ph%3)*.05;
+ m.neck.rotation.y=(1-w)*Math.sin(now*.5+o.x)*.3;m.head.rotation.z=roaring?.3+Math.sin(now*40)*.04:bite*.2;
+ m.jaw.rotation.z=roaring?-.75:bite?-.6:-.08-Math.max(0,Math.sin(now*2))*.05;
+ m.tail.forEach((g,i)=>{g.rotation.y=Math.sin(now*2.5+p*.6-i*.55)*(.05+.07*w);g.rotation.z=roaring?-.03:0});
+ m.arms.forEach((g,i)=>g.rotation.z=Math.sin(p+i*3)*.3*w+bite*.8+(roaring?.6:0));return m}
+const panel=document.createElement('canvas');panel.width=512;panel.height=96;const pg=panel.getContext('2d'),ptex=new THREE.CanvasTexture(panel);
+const board=new THREE.Mesh(new THREE.PlaneGeometry(1,.1875),new THREE.MeshBasicMaterial({map:ptex,transparent:true,depthTest:false}));board.position.set(0,.35,-1.2);board.renderOrder=9;cam.add(board);
+let snapped=false,shown='';
+function vrPanel(){const text=info.textContent+'  HP '+Math.ceil(me.hp),m=msg.textContent;if(text+m===shown)return;shown=text+m;pg.clearRect(0,0,512,96);pg.fillStyle='#000a';pg.fillRect(0,0,512,96);pg.fillStyle='#fff';pg.textAlign='center';pg.font='28px Georgia';pg.fillText(text,256,38);pg.font='22px Georgia';pg.fillText(m,256,74,500);ptex.needsUpdate=true}
+const grips=[0,1].map(i=>{const g=REN.xr.getControllerGrip(i);rig.add(g);return g});
+const fp=new THREE.Group();rig.add(fp);let body=null,trig=0,held=false;
+function makeBody(t){fp.clear();const b=(p,c,sx,sy,sz,x=0,y=0,z=0)=>part(p,cube,c,x,y,z,sx,sy,sz);
+ const arms=[0,1].map(()=>{const up=new THREE.Group(),low=new THREE.Group(),hand=new THREE.Group();
+  b(up,t.c,.13,.13,1);b(low,t.c,.11,.11,1);b(low,shade(t.c,.6),.06,.04,.9,0,.07,0);b(hand,shade(t.c,.6),.13,.07,.13);
+  for(const x of[-.05,0,.05])part(hand,cone,'#e8dfc4',x,-.02,-.12,.025,.13,.025).rotation.x=-Math.PI/2;
+  fp.add(up,low,hand);return{up,low,hand,last:new THREE.Vector3()}});
+ const head=new THREE.Group(),jaw=new THREE.Group();
+ b(head,t.c,.26,.13,.42,0,0,-.2);b(head,shade(t.c,.6),.08,.04,.34,0,.08,-.2);
+ b(jaw,shade(t.c,1.45),.22,.06,.4,0,-.03,-.2);b(jaw,'#7a2430',.17,.02,.34,0,.01,-.2);
+ for(const x of[-.1,.1])for(let i=0;i<4;i++){part(head,cone,'#e8dfc4',x,-.09,-.12-i*.08,.018,.06,.018).rotation.z=Math.PI;part(jaw,cone,'#e8dfc4',x,.03,-.14-i*.08,.015,.05,.015)}
+ jaw.position.set(0,-.1,0);head.add(jaw);fp.add(head);return{t,arms,head,jaw}}
+function vrBody(dt){if(!body||body.t!==me.t)body=makeBody(me.t);
+ const h=cam.position,q=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,new THREE.Euler().setFromQuaternion(cam.quaternion,'YXZ').y,0));
+ const at=(x,y,z)=>new THREE.Vector3(x,y,z).applyQuaternion(q).add(h);
+ const span=(m,a,b)=>{m.position.copy(a).lerp(b,.5);m.scale.z=Math.max(.01,a.distanceTo(b));m.lookAt(rig.localToWorld(b.clone()))};
+ rig.updateMatrixWorld(true);
+ body.arms.forEach((a,i)=>{const g=grips[i],on=g.visible,side=g.userData.side||(i?1:-1);
+  const sh=at(side*.25,-.4,0),hand=on?g.position.clone():at(side*.3,-.6,-.35),el=sh.clone().lerp(hand,.5);el.y-=.12;
+  span(a.up,sh,el);span(a.low,el,hand);a.hand.position.copy(hand);if(on)a.hand.quaternion.copy(g.quaternion);
+  if(on&&hand.distanceTo(a.last)/dt>2.2)attack();a.last.copy(hand)});
+ body.head.position.copy(at(0,-.38-trig*.05,-.25-trig*.45));body.head.quaternion.copy(q);
+ body.jaw.rotation.x=-.12-trig*.6-(me.snap>0?.2:0)}
+grips.forEach(g=>g.addEventListener('connected',e=>g.userData.side=e.data.handedness==='left'?-1:1));
+let drawn=0;
+function draw(){const now=performance.now(),step=Math.max(.008,Math.min((now-drawn)/1000,.05));drawn=now;const xr=REN.xr.isPresenting;board.visible=xr;fp.visible=xr&&!!me;
+ if(me){while(bushes.length<ferns.length)bushes.push(part(S,cone,'#b7e06a',0,.4,0,.6,.8,.6));ferns.forEach((p,i)=>bushes[i].position.set(p.x*K,.4,p.y*K));
+  for(const[o,m]of models)if(o!==me&&!foes.includes(o)){S.remove(m);models.delete(o)}
+  for(const f of foes)place(f,f.lv,step);effects(step);
+  const m=place(me,me.lv,step),s=size(me.t,me.lv)*K;m.visible=!xr;
+  if(xr){rig.position.set(me.x*K,s*(me.t.neck?2.2:1.3)-1.2,me.y*K);vrPanel();vrBody(step)}
+  else{const cx=Math.cos(me.a),cz=Math.sin(me.a);cam.position.set(me.x*K-cx*s*5,s*3.5,me.y*K-cz*s*5);cam.lookAt(me.x*K+cx*s*2,s,me.y*K+cz*s*2)}}
+ dome.position.copy(rig.position).add(cam.position);REN.render(S,cam)}
+function resize(){if(REN.xr.isPresenting)return;REN.setPixelRatio(devicePixelRatio);REN.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+onresize=resize;resize();
+function loop(t){const dt=Math.min((t-last)/1000,.05);last=t;if(run)update(dt);draw()}
+vr.onclick=async()=>{try{const session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});if(!run)start(me?me.t:variant(DINOS[0],0,0));cam.position.set(0,0,0);cam.rotation.set(0,0,0);await REN.xr.setSession(session);session.addEventListener('end',()=>{rig.position.set(0,0,0);rig.rotation.set(0,0,0);resize()})}catch(e){vr.textContent='VR not available here'}};
+function choose(t){let i=0,k=0;const box=document.createElement('div');box.id='sel';
+ const draw=()=>{const top=box.scrollTop;box.textContent='';const add=(tag,text,on,fn)=>{const e=document.createElement(tag);e.textContent=text;if(on)e.className='on';if(fn)e.onclick=fn;box.append(e)};
+  add('h2',t.n);add('button','Play',false,()=>{try{start(variant(t,i,k));box.remove()}catch(e){run=false;menu.style.display='block';add('p','Couldn’t spawn: '+e.message)}});add('p','Species');(SP[t.n]||[[t.n]]).forEach((x,j)=>add('button',x[0],i===j,()=>{i=j;draw()}));
+  add('p','Skin');SKINS.forEach((x,j)=>add('button',x[0],k===j,()=>{k=j;draw()}));
+  add('button','Back',false,()=>box.remove());box.scrollTop=top};
+ draw();menu.append(box)}
+function lab(){pick.textContent='';lab2.textContent='';
+ DINOS.forEach((t,i)=>{const b=document.createElement('button'),miss=(t.from||[]).filter(n=>!best[n]);
+  b.innerHTML=t.n+'<small>'+(t.from?t.from.join(' + ')+(miss.length?'. Reach Level 5 as '+miss.join(' and '):'. Ready to play'):t.d)+'</small>';
+  b.disabled=miss.length>0;b.onclick=()=>choose(t);(i<BASE?pick:lab2).append(b)})}
+back.onclick=()=>{run=false;intro.textContent='Reach Level 5 to unlock fusions.';lab();menu.style.display='block'};
+lab();
+cv.onpointerdown=e=>{drag={id:e.pointerId,sx:e.clientX,sy:e.clientY,x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(drag&&e.pointerId===drag.id){drag.x=e.clientX;drag.y=e.clientY}};
+cv.onpointerup=cv.onpointercancel=e=>{if(drag&&e.pointerId===drag.id)drag=null};
+bite.onpointerdown=attack;rb.onpointerdown=myRoar;
+onkeydown=e=>{keys[e.key]=true;if(e.key==='r')myRoar();if(e.key===' '){e.preventDefault();attack()}};
+onkeyup=e=>keys[e.key]=false;
+const dl=window.claude&&window.claude.use?window.claude.use('downloads'):null;
+const toGlb=obj=>new Promise((ok,no)=>{try{new THREE.GLTFExporter().parse(obj,ok,{binary:true})}catch(e){no(e)}});
+function mapGroup(){const g=new THREE.Group();g.name='Prehistoria_map';
+ for(const o of S.children){if(o===dome||o===rig)continue;
+  if(o.isInstancedMesh){const m4=new THREE.Matrix4();for(let i=0;i<o.count;i++){o.getMatrixAt(i,m4);const m=new THREE.Mesh(o.geometry,o.material);m4.decompose(m.position,m.quaternion,m.scale);g.add(m)}}
+  else if(o===hills||o.isMesh)g.add(o.clone())}
+ bake(g);return g}
+async function zipAll(){if(!window.JSZip||!THREE.GLTFExporter){zip.textContent='Download tools didn’t load. Reload and try again';return}
+ zip.disabled=true;try{const z=new JSZip();
+  for(const t of DINOS.flatMap(d=>(SP[d.n]||[1]).map((x,i)=>variant(d,i,0)))){zip.textContent='Packing '+t.kind+'…';const m=model(t);S.remove(m);m.name=t.kind;
+   m.body.name='body';m.neck.name='neck';m.head.name='head';m.jaw.name='jaw';m.tail.forEach((x,i)=>x.name='tail'+i);m.legs.forEach((x,i)=>{x.name='leg'+i;x.knee.name='knee'+i});m.arms.forEach((x,i)=>x.name='arm'+i);
+   z.file('dinosaurs/'+t.kind.replace(/[^a-z]/gi,'_')+'.glb',await toGlb(m))}
+  zip.textContent='Packing the map…';z.file('map.glb',await toGlb(mapGroup()));
+  const data=await z.generateAsync({type:'blob'}),filename='prehistoria-models.zip',d=dl&&await dl;
+  if(d)await d.save({filename,data});
+  else{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.append(a);a.click();a.remove()}
+  zip.textContent='Download all dinosaurs ingame as zip'}
+ catch(e){zip.textContent='Download didn’t finish. Tap to try again'}zip.disabled=false}
+zip.onclick=zipAll;
+REN.setAnimationLoop(loop);
+</script></body></html>
